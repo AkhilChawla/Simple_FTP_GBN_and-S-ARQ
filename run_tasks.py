@@ -60,6 +60,43 @@ from simple_ftp_server import simple_ftp_server
 from simple_ftp_client import simple_ftp_client
 
 
+def format_duration(seconds: float) -> str:
+    """Return a compact human readable duration string."""
+    seconds = max(0, int(seconds))
+    minutes, sec = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours:02d}:{minutes:02d}:{sec:02d}"
+    return f"{minutes:02d}:{sec:02d}"
+
+
+class ProgressReporter:
+    """Print a single-line progress indicator with ETA for long loops."""
+
+    def __init__(self, label: str, total_steps: int):
+        self.label = label
+        self.total_steps = max(1, total_steps)
+        self._start_time = time.perf_counter()
+        self._last_len = 0
+
+    def update(self, completed_steps: int) -> None:
+        completed_steps = min(completed_steps, self.total_steps)
+        elapsed = time.perf_counter() - self._start_time
+        avg = elapsed / completed_steps if completed_steps else 0.0
+        remaining = avg * (self.total_steps - completed_steps) if completed_steps else 0.0
+        percent = (completed_steps / self.total_steps) * 100
+        eta_display = format_duration(remaining) if completed_steps else "--"
+        msg = (
+            f"{self.label}: {completed_steps}/{self.total_steps} "
+            f"({percent:5.1f}%) | elapsed {format_duration(elapsed)} | ETA {eta_display}"
+        )
+        padding = max(0, self._last_len - len(msg))
+        print("\r" + msg + " " * padding, end="", flush=True)
+        self._last_len = len(msg)
+        if completed_steps >= self.total_steps:
+            print()
+
+
 def generate_sample_file(filename: str, size_bytes: int) -> None:
     """Generate a binary file containing random bytes of the specified size.
 
@@ -136,6 +173,8 @@ def experiment_task1(input_file: str):
     """Perform Task 1: measure delay versus window size and generate plot."""
     n_values = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024]
     average_delays = []
+    progress = ProgressReporter("Task 1", len(n_values) * 5)
+    completed = 0
     for n in n_values:
         delays = []
         for _ in range(5):
@@ -147,6 +186,8 @@ def experiment_task1(input_file: str):
                 mss=500,
             )
             delays.append(delay)
+            completed += 1
+            progress.update(completed)
         average_delays.append(sum(delays) / len(delays))
     # Plot results
     plt.figure()
@@ -165,6 +206,8 @@ def experiment_task2(input_file: str):
     """Perform Task 2: measure delay versus MSS and generate plot."""
     mss_values = list(range(100, 1001, 100))
     average_delays = []
+    progress = ProgressReporter("Task 2", len(mss_values) * 5)
+    completed = 0
     for mss in mss_values:
         delays = []
         for _ in range(5):
@@ -176,6 +219,8 @@ def experiment_task2(input_file: str):
                 mss=mss,
             )
             delays.append(delay)
+            completed += 1
+            progress.update(completed)
         average_delays.append(sum(delays) / len(delays))
     plt.figure()
     plt.plot(mss_values, average_delays, marker="o")
@@ -192,6 +237,8 @@ def experiment_task3(input_file: str):
     """Perform Task 3: measure delay versus packet loss probability and generate plot."""
     p_values = [round(x / 100.0, 2) for x in range(1, 11)]  # 0.01 .. 0.10
     average_delays = []
+    progress = ProgressReporter("Task 3", len(p_values) * 5)
+    completed = 0
     for p in p_values:
         delays = []
         for _ in range(5):
@@ -203,6 +250,8 @@ def experiment_task3(input_file: str):
                 mss=500,
             )
             delays.append(delay)
+            completed += 1
+            progress.update(completed)
         average_delays.append(sum(delays) / len(delays))
     plt.figure()
     plt.plot(p_values, average_delays, marker="o")
